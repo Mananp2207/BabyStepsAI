@@ -25,6 +25,7 @@ from job_connectors import EmployerSource
 from job_search_agent import DB as JOB_DB, USER
 from tenant_context import database_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 
 DB=JOB_DB
 router=APIRouter()
@@ -61,7 +62,7 @@ def initialize():
         db.execute("CREATE INDEX IF NOT EXISTS idx_description_retrieval_job ON job_description_retrievals(user_id,job_key,retrieved_at DESC)")
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

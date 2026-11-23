@@ -26,13 +26,13 @@ from fastapi.responses import HTMLResponse
 
 ROOT = Path(__file__).resolve().parent
 STORAGE = ROOT / "private_resumes"
-STORAGE.mkdir(exist_ok=True)
 
 DB = ROOT / "babysteps.db"
 MAX_SIZE = 5 * 1024 * 1024
 
 from tenant_context import USER_ID, database_path, submit_with_context
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 from private_storage import delete_private_file, resolve_private_file, store_private_file
 
 USER = USER_ID
@@ -130,7 +130,7 @@ def initialize():
         """)
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

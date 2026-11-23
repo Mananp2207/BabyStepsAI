@@ -20,6 +20,7 @@ MIGRATIONS=(
     (2,"forced tenant row security",hashlib.sha256(b"bsa-tenant-schema-v2-forced-rls").hexdigest()),
 )
 CONTROL_RLS_CHECKSUM=hashlib.sha256(b"bsa-control-schema-v2-forced-rls-and-tenant-roles").hexdigest()
+CAREER_CATALOG_CHECKSUM=hashlib.sha256(b"bsa-control-schema-v3-shared-career-catalog").hexdigest()
 
 
 def _apply_tenant_schema(user_id: str, initialize_domain):
@@ -167,9 +168,14 @@ def initialize_control_schema():
     import authentication
     authentication.initialize_postgres_control_schema()
     _secure_control_schema()
+    # The shared catalog contains role titles only; keep it in public and
+    # initialize it with the operator migration connection, never per request.
+    import career_catalog
+    career_catalog.initialize_catalog()
     with _pool().connection() as connection:
         connection.execute("SELECT set_config('babysteps.tenant_schema','',false)")
         connection.execute("INSERT INTO public.bsa_schema_migrations(schema_name,version,description,checksum) VALUES('public',2,'forced control-table row security',%s) ON CONFLICT(schema_name,version) DO NOTHING",(CONTROL_RLS_CHECKSUM,))
+        connection.execute("INSERT INTO public.bsa_schema_migrations(schema_name,version,description,checksum) VALUES('public',3,'shared career catalog',%s) ON CONFLICT(schema_name,version) DO NOTHING",(CAREER_CATALOG_CHECKSUM,))
 
 
 def _secure_control_schema():

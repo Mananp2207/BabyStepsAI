@@ -13,6 +13,8 @@ services:
     envVars:
       - key: BABYSTEPS_AUTH_MODE
         value: oidc
+      - key: BABYSTEPS_DEPLOYMENT_MODE
+        value: staging
       - key: BABYSTEPS_OIDC_ISSUER
         value: https://accounts.google.com
       - key: BABYSTEPS_COOKIE_SECURE
@@ -44,4 +46,6 @@ services:
       - key: BABYSTEPS_OIDC_REDIRECT_URI
         sync: false
       - key: BABYSTEPS_PUBLIC_ORIGIN
+        sync: false
+      - key: BABYSTEPS_STAGING_ALLOWED_EMAILS
         sync: false

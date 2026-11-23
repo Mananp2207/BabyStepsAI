@@ -30,6 +30,7 @@ from secure_data import EncryptionUnavailable, decrypt_text, encrypt_text
 from ui_theme import apply_ui_theme
 from tenant_context import database_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 
 router = APIRouter()
 ROOT = Path(__file__).resolve().parent
@@ -92,7 +93,7 @@ def initialize():
         """)
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

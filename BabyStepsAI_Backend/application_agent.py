@@ -32,6 +32,7 @@ from job_search_agent import USER, DB as JOB_DB, fetch_board
 from job_connectors import canonicalize_job_url
 from tenant_context import database_path, private_storage_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 from private_storage import resolve_private_file
 from candidate_verification import (verified_profile_facts, save_application_answer, AnswerUpdate,
                                     verified_values_from_json, _answer_plaintext,
@@ -49,7 +50,6 @@ DB = JOB_DB
 ROOT = Path(__file__).resolve().parent
 STORAGE = ROOT / "private_resumes"
 ARTIFACTS = ROOT / "private_application_artifacts"
-ARTIFACTS.mkdir(mode=0o700, exist_ok=True)
 router = APIRouter()
 executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="application-dry-run")
 application_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="application-browser")
@@ -466,7 +466,7 @@ def recover_stale_applications():
         return _recover_stale_in_db(db)
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

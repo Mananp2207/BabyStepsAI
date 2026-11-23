@@ -10,6 +10,8 @@ import contextvars
 import hashlib
 import os
 import sqlite3
+import sys
+import tempfile
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor as _ThreadPoolExecutor
 from pathlib import Path
@@ -23,6 +25,28 @@ _USER_ID = contextvars.ContextVar("babysteps_user_id", default=LEGACY_USER_ID)
 _BACKEND_ROOT = Path(__file__).resolve().parent
 _DATA_ROOT_CONFIGURED = bool(os.environ.get("BABYSTEPS_DATA_ROOT"))
 _DATA_ROOT = Path(os.environ.get("BABYSTEPS_DATA_ROOT", str(_BACKEND_ROOT / "private_users"))).expanduser()
+
+
+def _test_process() -> bool:
+    """Detect standard Python test runners before any module opens a DB.
+
+    Test discovery imports ``unittest`` before importing application modules.
+    The explicit environment flag also supports custom test runners.
+    """
+    return os.environ.get("BABYSTEPS_TEST_MODE", "").strip().casefold() in {"1", "true", "yes"} or any(
+        name in sys.modules for name in ("unittest", "pytest")
+    )
+
+
+def _test_data_directory(user_id: str) -> Path:
+    """Give tests without a configured data root a private process-local root."""
+    root = Path(tempfile.gettempdir()) / "babystepsai-test-data" / str(os.getpid())
+    directory = root / hashlib.sha256(user_id.encode("utf-8")).hexdigest()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        os.chmod(root, 0o700)
+        os.chmod(directory, 0o700)
+    return directory
 
 
 def current_user_id() -> str:
@@ -81,7 +105,10 @@ def user_data_directory(user_id: str | None = None) -> Path:
 
 def database_path(original: str | os.PathLike) -> Path:
     path = Path(original)
-    if AUTH_MODE != "oidc" and (not _DATA_ROOT_CONFIGURED or path.resolve().parent != _BACKEND_ROOT):
+    is_legacy_app_db = path.resolve().parent == _BACKEND_ROOT
+    if _test_process() and not _DATA_ROOT_CONFIGURED and is_legacy_app_db:
+        return _test_data_directory(current_user_id()) / path.name
+    if AUTH_MODE != "oidc" and (not _DATA_ROOT_CONFIGURED or not is_legacy_app_db):
         return path
     tenant = user_data_directory()
     result = tenant / path.name

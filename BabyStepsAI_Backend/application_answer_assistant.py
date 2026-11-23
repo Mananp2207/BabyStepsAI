@@ -24,6 +24,7 @@ from ui_theme import apply_ui_theme
 from candidate_verification import verified_values_from_json
 from tenant_context import database_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 
 ONBOARDING_ACCESSIBILITY_STYLE=r"""<style id="onboarding-button-accessibility">
 button.button{min-height:44px;font:700 14px/1.3 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;transition:box-shadow .12s,transform .12s}
@@ -121,7 +122,7 @@ def initialize():
         db.execute("INSERT OR IGNORE INTO application_authorization_history(user_id,version,settings_json,updated_at) VALUES(?,1,?,?)", (USER, encoded, stamp))
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

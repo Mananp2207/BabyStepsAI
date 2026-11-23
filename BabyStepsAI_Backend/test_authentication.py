@@ -157,6 +157,37 @@ class AuthenticationIsolationTests(unittest.TestCase):
         self.assertIn("samesite=lax", cookie.casefold())
         self.assertIn("bsa_session", cookie)
 
+    def test_staging_server_gate_precedes_tenant_initialization_and_limits_google_accounts(self):
+        with patch.dict(os.environ, {"BABYSTEPS_DEPLOYMENT_MODE": "staging",
+                                     "BABYSTEPS_STAGING_ALLOWED_EMAILS": "synthetic-a@example.test"}):
+            self.assertEqual(self.client_a.post("/api/applications/prepare", headers=self.origin).status_code, 403)
+            anonymous = TestClient(self.app, follow_redirects=False)
+            try:
+                self.assertEqual(anonymous.post("/api/applications/prepare", headers=self.origin).status_code, 401)
+            finally:
+                anonymous.close()
+
+            class CallbackProvider:
+                def __init__(self, email): self.email = email
+                async def authorize_access_token(self, request):
+                    return {"userinfo": {"iss": "https://identity.example", "sub": "staging-" + self.email,
+                                          "email": self.email, "email_verified": True}}
+
+            with patch.object(auth, "_client", return_value=CallbackProvider("synthetic-a@example.test")):
+                accepted = self.client_a.get("/auth/callback?code=synthetic&state=synthetic")
+            self.assertEqual(accepted.status_code, 303)
+            with patch.object(auth, "_client", return_value=CallbackProvider("unlisted@example.test")):
+                rejected = self.client_a.get("/auth/callback?code=synthetic&state=synthetic")
+            self.assertEqual(rejected.status_code, 403)
+
+    def test_session_record_remains_valid_after_process_state_is_cleared(self):
+        raw = auth._issue_session(self.users["a"])[0]
+        self.assertEqual(auth._session_user(raw), self.users["a"])
+        # Simulate an application restart by dropping all in-memory tenant state;
+        # the session's source of truth remains the durable auth database.
+        auth._tenant_ready.clear()
+        self.assertEqual(auth._session_user(raw), self.users["a"])
+
     @unittest.skipUnless(os.environ.get("BABYSTEPS_RUN_REAL_CHROMIUM") == "1", "real Chromium is opt-in")
     def test_authenticated_session_in_real_chromium(self):
         from playwright.sync_api import sync_playwright

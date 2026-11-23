@@ -13,6 +13,7 @@ import time
 import uuid
 import tenant_context
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 from tenant_context import TenantThreadPoolExecutor as ThreadPoolExecutor, new_context_thread
 from datetime import datetime, timezone, timedelta, date
 from typing import Literal
@@ -393,7 +394,7 @@ def initialize():
                             3, len(set(keys)), stamp, stamp))
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

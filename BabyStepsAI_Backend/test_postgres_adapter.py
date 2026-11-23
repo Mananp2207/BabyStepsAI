@@ -27,6 +27,27 @@ def _using_url(url):
 
 @unittest.skipUnless(POSTGRES_TESTS,"requires explicit runtime and migrator PostgreSQL URLs")
 class PostgresTenantAdapterTests(unittest.TestCase):
+    def test_authenticated_session_survives_database_pool_restart(self):
+        import authentication as auth
+        from database_adapter import close_postgres_pool
+        user_id="synthetic-session-restart-"+uuid.uuid4().hex
+        raw=None
+        try:
+            with auth._connect() as db:
+                auth._set_db_context(db,user_id=user_id)
+                db.execute("INSERT INTO auth_users(user_id,issuer,subject,email,email_verified,created_at,last_login_at) VALUES(?,?,?,?,1,?,?)",
+                           (user_id,"https://accounts.google.com","synthetic-"+uuid.uuid4().hex,"restart@example.test",auth._utc(),auth._utc()))
+            raw,_=auth._issue_session(user_id)
+            self.assertEqual(auth._session_user(raw),user_id)
+            close_postgres_pool()  # Simulate process restart: no cached session state remains.
+            self.assertEqual(auth._session_user(raw),user_id)
+        finally:
+            with auth._connect() as db:
+                auth._set_db_context(db,user_id=user_id)
+                db.execute("DELETE FROM auth_sessions WHERE user_id=?",(user_id,))
+                db.execute("DELETE FROM auth_users WHERE user_id=?",(user_id,))
+            close_postgres_pool()
+
     def test_forced_rls_blocks_explicit_cross_schema_read_and_write(self):
         from database_adapter import _pool,close_postgres_pool,connect_database,ensure_tenant_schema,migration_database_context
         from migrations import _secure_tenant_schema

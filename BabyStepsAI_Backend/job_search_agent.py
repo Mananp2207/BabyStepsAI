@@ -39,6 +39,7 @@ router = APIRouter()
 DB = Path(__file__).resolve().parent / "babysteps.db"
 from tenant_context import USER_ID, database_path, new_context_thread
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 
 USER = USER_ID
 FEED_CACHE_TTL = 15 * 60
@@ -297,7 +298,7 @@ def initialize():
                            (row["employer_id"],key,status,"{}",stamp))
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

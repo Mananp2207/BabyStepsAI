@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from job_search_agent import USER
 from tenant_context import database_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 from private_storage import resolve_private_file
 from ui_theme import apply_ui_theme
 from secure_data import EncryptionUnavailable, decrypt_text, encrypt_text
@@ -337,7 +338,7 @@ def initialize():
         db.execute("CREATE INDEX IF NOT EXISTS idx_application_answer_history_key ON application_answer_history(user_id,resume_id,question_key,recorded_at)")
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

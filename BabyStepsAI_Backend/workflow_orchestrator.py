@@ -31,6 +31,7 @@ from ui_theme import apply_ui_theme
 import tenant_context
 from tenant_context import database_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 
 router = APIRouter()
 DB = Path(__file__).resolve().parent / "babysteps.db"
@@ -115,7 +116,7 @@ def initialize():
         # process imported this module; discovery leases govern recovery.
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 def run_auto_apply_scheduler_cycle():

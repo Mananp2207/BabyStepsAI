@@ -17,6 +17,7 @@ from ui_theme import apply_ui_theme
 from matching_versions import fingerprint
 from tenant_context import USER_ID, database_path
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import local_schema_bootstrap_enabled
 
 router = APIRouter()
 
@@ -144,9 +145,11 @@ def connect():
     return db
 
 
-initialize_catalog()
-
 def initialize():
+    # The PostgreSQL catalog is part of the operator-managed control migration.
+    # SQLite development still initializes it on the account initialization path.
+    if not postgres_enabled():
+        initialize_catalog()
     with connect() as db:
         db.execute("""
         CREATE TABLE IF NOT EXISTS career_preferences (
@@ -165,7 +168,7 @@ def initialize():
                 db.execute("UPDATE career_preferences SET preferences_fingerprint=? WHERE user_id=?",(digest,row["user_id"]))
 
 
-if not postgres_enabled():
+if not postgres_enabled() and local_schema_bootstrap_enabled():
     initialize()
 
 

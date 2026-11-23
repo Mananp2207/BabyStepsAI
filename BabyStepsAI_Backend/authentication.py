@@ -22,6 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from tenant_context import AUTH_MODE, LEGACY_USER_ID, user_context
 from database_adapter import connect_database, postgres_enabled
+from deployment_safety import blocked_feature, email_allowed_for_login, staging_enabled, validate_staging_environment
 
 
 ROOT = Path(__file__).resolve().parent
@@ -414,6 +415,9 @@ async def auth_middleware(request: Request, call_next):
                 _verify_origin(request)
             except HTTPException as error:
                 return JSONResponse({"detail": error.detail}, status_code=error.status_code, headers={"Cache-Control": "no-store"})
+        blocked = blocked_feature(path, request.method)
+        if blocked:
+            return JSONResponse({"detail": blocked}, status_code=403, headers={"Cache-Control": "no-store"})
         try:
             _rate_private_request(request, user_id)
             with user_context(user_id):
@@ -500,6 +504,8 @@ async def oidc_callback(request: Request):
         verified = claims.get("email_verified") is True
         if not subject or len(subject) > 255 or not email or len(email) > 320 or not verified:
             raise HTTPException(403, "The identity provider must return a verified email address.")
+        if not email_allowed_for_login(email):
+            raise HTTPException(403, "This supervised staging environment is limited to operator-approved synthetic accounts.")
         with _connect() as db:
             _set_db_context(db, oidc_issuer=issuer, oidc_subject=subject)
             row = db.execute("SELECT user_id FROM auth_users WHERE issuer=? AND subject=? AND active=1", (issuer, subject)).fetchone()
@@ -711,6 +717,7 @@ def _auth_page(message: str = "") -> str:
 
 
 def configure_auth_routes(app):
+    validate_staging_environment()
     if AUTH_MODE == "oidc":
         validate_oidc_config()
         initialize()

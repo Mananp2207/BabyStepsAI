@@ -83,6 +83,12 @@ def apply_database_security(connection):
             connection.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON public.{} TO {}").format(sql.Identifier(table),sql.Identifier(runtime)))
         connection.execute(sql.SQL("ALTER TABLE public.{} OWNER TO {}").format(sql.Identifier(table),sql.Identifier(migrator)))
 
+    # Public career titles are non-applicant reference data. The web role may
+    # read them but cannot edit the shared catalog or create schema objects.
+    if connection.execute("SELECT to_regclass('public.career_titles')").fetchone()[0]:
+        connection.execute(sql.SQL("GRANT SELECT ON public.career_titles TO {}").format(sql.Identifier(runtime)))
+        connection.execute(sql.SQL("ALTER TABLE public.career_titles OWNER TO {}").format(sql.Identifier(migrator)))
+
     schema_rows=connection.execute("SELECT schema_name FROM public.bsa_tenant_registry ORDER BY schema_name").fetchall()
     for (schema,) in schema_rows:
         if not schema.startswith("tenant_") or not schema[7:].isalnum():raise RuntimeError("Unsafe schema name in tenant registry.")

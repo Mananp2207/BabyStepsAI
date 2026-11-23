@@ -41,18 +41,69 @@ Auto Apply, employer preparation, or submission.
    `https://<actual-service>.onrender.com/auth/callback` URI to the OAuth Web
    client. Keep the issuer `https://accounts.google.com`. Google consent-screen
    publishing/testing status may limit who can sign in.
-5. Set `SUPABASE_PRIVATE_BUCKET=babystepsai-private` and verify that the bucket is
+5. Set `BABYSTEPS_STAGING_ALLOWED_EMAILS` to the comma-separated Google account
+   emails used only by synthetic testers. Sign-in is rejected unless Google
+   reports a verified email and it is on this allowlist. New logins create only
+   an authentication identity; they cannot reach tenant data until an operator
+   provisions that tenant. To provision one, locate its `user_id` by querying
+   `public.auth_users` for the exact synthetic verified email in the Supabase
+   dashboard, then run `python migrations.py migrate --tenant-id <user_id>` in
+   the operator environment using `BABYSTEPS_MIGRATOR_DATABASE_URL` and the same
+   `BABYSTEPS_TENANT_DB_SECRET`. Never place the migrator or administrator URL
+   in Render. The command is idempotent and runs schema changes outside the web
+   process.
+6. Set `SUPABASE_PRIVATE_BUCKET=babystepsai-private` and verify that the bucket is
    private. Use the project's session pooler, not transaction pooler port 6543.
    The application expects schemas and tenant roles to have been provisioned
    separately; this staging service does not run migrations or import local data.
-6. Keep Supabase Storage and PostgreSQL secrets only in Render's encrypted
+7. Keep Supabase Storage and PostgreSQL secrets only in Render's encrypted
    environment settings. `GROQ_API_KEY` is optional; if used, add it only after
    rotation and only with the applicable applicant consent controls in the app.
    Do not configure local Ollama or point this service at SQLite.
-7. Review environment settings and security tests, then manually trigger the
+8. Review environment settings and security tests, then manually trigger the
    first deploy. The Blueprint has `autoDeployTrigger: off` to prevent a push
    from deploying automatically. Check `GET /health` and complete synthetic,
    authenticated browser checks before sharing the URL.
+
+## Required Render environment variables
+
+The Blueprint sets non-secret values and marks operator values `sync: false`.
+Set these only in Render's private environment settings; do not send their
+values in chat or commit them:
+
+- `BABYSTEPS_DEPLOYMENT_MODE=staging`
+- `BABYSTEPS_AUTH_MODE=oidc`
+- `BABYSTEPS_OIDC_ISSUER=https://accounts.google.com`
+- `BABYSTEPS_OIDC_CLIENT_ID`, `BABYSTEPS_OIDC_CLIENT_SECRET`
+- `BABYSTEPS_OIDC_REDIRECT_URI=https://<actual-service>.onrender.com/auth/callback`
+- `BABYSTEPS_PUBLIC_ORIGIN=https://<actual-service>.onrender.com`
+- `BABYSTEPS_COOKIE_SECURE=true`, `BABYSTEPS_SESSION_SECRET` (generated, stable)
+- `BABYSTEPS_STAGING_ALLOWED_EMAILS` (synthetic verified Google testers only)
+- `BABYSTEPS_DATABASE_URL` (restricted `bsa_runtime` Session Pooler URL, port
+  5432, `sslmode=require`)
+- `BABYSTEPS_TENANT_DB_SECRET` (same value used for operator provisioning)
+- `BABYSTEPS_DB_POOL_SIZE=4`, `BABYSTEPS_DB_POOL_TIMEOUT=10`
+- `BABYSTEPS_STORAGE_BACKEND=supabase`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`
+  (`sb_secret_` server key), `SUPABASE_PRIVATE_BUCKET=babystepsai-private`
+- `BABYSTEPS_DATA_ROOT=/tmp/babystepsai-private`
+
+Do not configure `BABYSTEPS_MIGRATOR_DATABASE_URL`,
+`BABYSTEPS_ADMIN_DATABASE_URL`, a local SQLite path, or any real applicant
+account in the staging service. The app fails startup if migration credentials
+are present or required remote-service settings are missing.
+
+## Staging feature limits
+
+The backend rejects state-changing requests for workflow automation, automatic
+matching, browser preparation, employer discovery workers, and any submission
+route. OIDC mode does not start the Auto Apply scheduler. Read-only application
+review and tracking, manually requested job discovery, onboarding, Sarathi, and
+resume-grounded drafts remain available to allowlisted, provisioned synthetic
+accounts. These controls are server-side; hidden or direct API calls receive
+HTTP 403. Sessions live in PostgreSQL, so a Render restart does not revoke them;
+the stable session secret is required to preserve OIDC state-cookie integrity.
+Resume/document objects live in private Supabase Storage. Local `/tmp` files are
+disposable download/cache copies and are never the durable source of truth.
 
 ## Runtime expectations
 
