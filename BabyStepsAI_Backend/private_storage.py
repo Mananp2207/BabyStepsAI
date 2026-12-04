@@ -185,9 +185,9 @@ def ensure_private_bucket():
     return {"bucket_private":True,"bucket_ready":True}
 
 
-def verify_private_bucket():
+def verify_private_bucket(*, config=None):
     """Read-only verification of an existing private bucket and its limits."""
-    cfg=_config()
+    cfg=config or _config()
     if cfg is None:raise RuntimeError("Set BABYSTEPS_STORAGE_BACKEND=supabase before bucket verification.")
     bucket=quote(cfg["bucket"],safe="")
     response=_request("GET","bucket/"+bucket,config=cfg)

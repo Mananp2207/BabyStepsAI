@@ -145,3 +145,93 @@ roles are verified, the private bucket is verified, and authenticated
 two-user/browser security checks pass against synthetic accounts. No local
 applicant data should be migrated. Keep public beta NO-GO while any of these
 conditions is outstanding.
+
+## PostgreSQL and Storage credential rotation
+
+These utilities rotate credentials only; they do not change applicant
+records. Run them from a trusted operator workstation. Never place credential
+values in terminal arguments, chat, logs, or this repository.
+
+1. Verify the replacement Supabase server key before revoking the previous key.
+   Inject the candidate into the operator process as
+   `SUPABASE_CANDIDATE_SECRET_KEY` using the password manager's environment
+   integration. Set `SUPABASE_URL` and `SUPABASE_PRIVATE_BUCKET` in that same
+   process, then run `python verify_supabase_candidate_key.py`. Success verifies
+   that the candidate authenticates and the existing bucket is private with the
+   application's file-size and MIME limits. The utility prints only the result;
+   it never prints or saves the key. If the candidate exists only in Render and
+   is not available to the operator's secret manager, do not revoke the old key
+   yet; make the key available securely to this verification process first.
+2. An authorized Supabase project administrator must provide a temporary
+   PostgreSQL administrator connection for role rotation. In the Supabase
+   Dashboard's Connect dialog, choose the Session Pooler (port 5432); use the
+   `postgres.<project-ref>` login. The Dashboard does not show the database
+   password after project creation. An authorized admin can reset it from the
+   Connect dialog or Database Settings; coordinate that reset if other admin
+   clients use the old password. From `BabyStepsAI_Backend`, run
+   `python prepare_admin_database_url.py`. The helper uses the confirmed
+   Session Pooler endpoint and prompts only for the password with hidden
+   input. It passes host, port, user, database, password, and SSL mode to
+   Psycopg separately, performs read-only connectivity and role checks, then saves
+   `BABYSTEPS_ADMIN_DATABASE_URL` to the ignored root `.env` with mode 0600.
+   It prints no credential. Only after explicit approval, run
+   `python provision_postgres_roles.py`. The script
+   rotates both `bsa_runtime` and `bsa_migrator`, reapplies least-privilege
+   grants, writes replacement runtime/migrator URLs to the ignored root `.env`,
+   and removes the temporary administrator URL from the active file. It keeps
+   a mode-restricted recovery copy under `/private/tmp`; transfer that copy to
+   encrypted operator storage or securely remove it after verification. Do not
+   put the administrator URL in Render.
+3. Generate a new tenant secret in the operator secret manager. Supply it to
+   the process as `BABYSTEPS_TENANT_DB_SECRET_NEW`, together with an authorized
+   `BABYSTEPS_ADMIN_DATABASE_URL` Session Pooler connection, then run
+   `python rekey_tenant_roles.py`. The connection must have `SUPERUSER` or
+   `BYPASSRLS` so it can enumerate the forced-RLS tenant registry; the script
+   fails closed otherwise. It validates the full registry and each tenant
+   role's restricted attributes before changing any passwords. It then
+   updates every registered tenant login in one PostgreSQL transaction using
+   the application's HMAC-SHA256 derivation. Invalid registry or role state
+   aborts the transaction without partial rekey. The script prints only the
+   tenant count. Keep the new secret in the operator secret manager and use
+   that exact value for Render's `BABYSTEPS_TENANT_DB_SECRET`.
+4. In Render's private Environment settings, replace `BABYSTEPS_DATABASE_URL`
+   with the generated runtime URL and set `BABYSTEPS_TENANT_DB_SECRET` to the
+   new tenant secret. The URL format is
+   `postgresql://bsa_runtime.<project-ref>:<URL-encoded-password>@<session-pooler-host>:5432/postgres?sslmode=require`.
+   Transfer the complete value from the restricted local `.env` using a trusted
+   secret-manager workflow or direct secure paste into Render's masked field;
+   do not echo it in a terminal. Never transfer the migrator URL to Render.
+5. Verify the runtime role restrictions and Session Pooler URL. Use the
+   replacement Supabase key in Render and in the operator verification process.
+   After the candidate-key check succeeds and the application can read the
+   private bucket, revoke the previous key in the Supabase Dashboard. This
+   repository cannot revoke project keys.
+
+Treat the tenant rekey as a maintenance-window change. New tenant connections
+require the new secret; pause synthetic staging traffic during rekey, update
+Render's secret before resuming it, and restart the service only through a
+manually approved deploy. Do not run these utilities against a live database
+until the operator has approved database credential rotation.
+
+## First Render hostname and Google callback
+
+Render assigns each web service a unique `onrender.com` URL. The initial
+Blueprint creation flow can start the first build/deploy while creating the
+service; `autoDeployTrigger: off` disables later automatic deployments, not the
+initial Blueprint apply. Prepare all required database, tenant, Storage,
+allowlist, and OIDC settings before applying the Blueprint. If the hostname is
+unknown until service creation, a temporary valid HTTPS origin/callback pair
+can satisfy startup validation, but keep sign-in unavailable and do not share
+the service until the real callback is configured.
+
+As soon as Render displays the assigned hostname, set:
+
+- `BABYSTEPS_PUBLIC_ORIGIN=https://<actual-service>.onrender.com`
+- `BABYSTEPS_OIDC_REDIRECT_URI=https://<actual-service>.onrender.com/auth/callback`
+
+Add the exact callback to the Google Web OAuth client's Authorized redirect
+URIs. Save the Render environment changes, then manually trigger a deploy only
+after the callback, replacement credentials, and synthetic email allowlist
+are verified. Check `/health` and authenticate only with synthetic accounts.
+Keep the service on the Free plan; do not enable paid add-ons or a paid
+instance.
