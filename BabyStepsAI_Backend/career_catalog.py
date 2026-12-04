@@ -2,6 +2,9 @@
 import sqlite3
 from pathlib import Path
 
+from database_adapter import connect_database, postgres_enabled
+from tenant_context import database_path
+
 DB = Path(__file__).resolve().parent / "babysteps.db"
 
 CATEGORIES = [
@@ -83,7 +86,10 @@ class ClosingConnection(sqlite3.Connection):
 
 
 def connect():
-    db = sqlite3.connect(DB, timeout=30, factory=ClosingConnection)
+    # PostgreSQL uses the shared, non-sensitive public catalog. SQLite
+    # development keeps the catalog under its configured account data root.
+    path = DB if postgres_enabled() else database_path(DB)
+    db = connect_database(path, timeout=30, factory=ClosingConnection, global_schema=postgres_enabled())
     db.row_factory = sqlite3.Row
     return db
 
@@ -142,8 +148,6 @@ def search_careers(
     categories=None,
     limit=100
 ):
-    initialize_catalog()
-
     sql = """
         SELECT id, title, category, source, language
         FROM career_titles
@@ -177,8 +181,6 @@ def search_careers(
 
 
 def count_careers():
-    initialize_catalog()
-
     with connect() as db:
         return db.execute(
             "SELECT COUNT(*) FROM career_titles"
