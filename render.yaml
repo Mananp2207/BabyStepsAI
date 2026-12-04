@@ -9,7 +9,6 @@ services:
     dockerContext: .
     autoDeployTrigger: "off"
     healthCheckPath: /health
-    maxShutdownDelaySeconds: 30
     envVars:
       - key: BABYSTEPS_AUTH_MODE
         value: oidc
