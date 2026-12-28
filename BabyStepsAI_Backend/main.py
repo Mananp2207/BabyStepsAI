@@ -28,11 +28,12 @@ ROOT = Path(__file__).resolve().parent
 STORAGE = ROOT / "private_resumes"
 
 DB = ROOT / "babysteps.db"
-MAX_SIZE = 5 * 1024 * 1024
+# Vercel's Hobby request cap is 4.5 MB including multipart framing.
+MAX_SIZE = (3 if os.environ.get("VERCEL") or os.environ.get("BABYSTEPS_DEPLOYMENT_MODE", "").casefold() == "staging" else 5) * 1024 * 1024
 
 from tenant_context import USER_ID, database_path, submit_with_context
 from database_adapter import connect_database, postgres_enabled
-from deployment_safety import local_schema_bootstrap_enabled
+from deployment_safety import local_schema_bootstrap_enabled, staging_enabled
 from private_storage import delete_private_file, resolve_private_file, store_private_file
 
 USER = USER_ID
@@ -230,7 +231,12 @@ def enqueue(resume_id):
                 resume_id, "queued", None, None, now()
             ))
 
-        submit_with_context(executor, run_queued, resume_id)
+        if os.environ.get("VERCEL") or staging_enabled():
+            # Vercel may stop this instance when the response returns. Keep the
+            # bounded PDF extraction request-scoped so its durable status ends.
+            run_queued(resume_id)
+        else:
+            submit_with_context(executor, run_queued, resume_id)
 
     return {
         "resume_id": resume_id,
@@ -256,7 +262,7 @@ async def upload_resume(file: UploadFile = File(...)):
 
     if len(data) > MAX_SIZE:
         raise HTTPException(
-            413, "PDF must be 5 MB or smaller."
+            413, f"PDF must be {MAX_SIZE // (1024 * 1024)} MB or smaller."
         )
 
     try:

@@ -1,7 +1,7 @@
 """Deployment-mode validation and server-side feature gates.
 
-The supervised Render staging service intentionally supports only request/response
-product flows. Durable workers and browser-based employer preparation are disabled.
+Hosted staging supports bounded request/response flows. Durable workers and
+browser-based employer preparation are disabled.
 """
 from __future__ import annotations
 
@@ -48,6 +48,8 @@ def validate_staging_environment() -> None:
     """Fail closed unless staging has remote durable services and least-privilege DB access."""
     if not staging_enabled():
         return
+    if os.environ.get("VERCEL") and not os.environ.get("BABYSTEPS_DATABASE_URL", "").strip():
+        raise RuntimeError("Vercel staging requires remote PostgreSQL; local SQLite fallback is disabled.")
     required = (
         "BABYSTEPS_DATABASE_URL", "BABYSTEPS_TENANT_DB_SECRET", "BABYSTEPS_SESSION_SECRET",
         "BABYSTEPS_OIDC_ISSUER", "BABYSTEPS_OIDC_CLIENT_ID", "BABYSTEPS_OIDC_CLIENT_SECRET",
@@ -56,21 +58,21 @@ def validate_staging_environment() -> None:
     )
     missing = [name for name in required if not os.environ.get(name, "").strip()]
     if missing:
-        raise RuntimeError("Render staging is missing required environment configuration: " + ", ".join(missing))
+        raise RuntimeError("Hosted staging is missing required environment configuration: " + ", ".join(missing))
     if os.environ.get("BABYSTEPS_AUTH_MODE", "").strip().casefold() != "oidc":
-        raise RuntimeError("Render staging requires OIDC authentication.")
+        raise RuntimeError("Hosted staging requires OIDC authentication.")
     if os.environ.get("BABYSTEPS_OIDC_ISSUER", "").strip().rstrip("/") != "https://accounts.google.com":
-        raise RuntimeError("Render staging requires the configured Google OIDC issuer.")
+        raise RuntimeError("Hosted staging requires the configured Google OIDC issuer.")
     if os.environ.get("BABYSTEPS_COOKIE_SECURE", "").strip().casefold() not in {"1", "true", "yes", "on"}:
-        raise RuntimeError("Render staging requires secure session cookies.")
+        raise RuntimeError("Hosted staging requires secure session cookies.")
     if os.environ.get("BABYSTEPS_STORAGE_BACKEND", "").strip().casefold() != "supabase":
-        raise RuntimeError("Render staging requires private Supabase Storage.")
+        raise RuntimeError("Hosted staging requires private Supabase Storage.")
     if os.environ.get("SUPABASE_PRIVATE_BUCKET", "").strip() != "babystepsai-private":
-        raise RuntimeError("Render staging requires the configured private applicant-file bucket.")
+        raise RuntimeError("Hosted staging requires the configured private applicant-file bucket.")
     if not os.environ.get("SUPABASE_SECRET_KEY", "").strip().startswith("sb_secret_"):
-        raise RuntimeError("Render staging requires a server-side Supabase secret key.")
+        raise RuntimeError("Hosted staging requires a server-side Supabase secret key.")
     if len(os.environ.get("BABYSTEPS_TENANT_DB_SECRET", "")) < 32:
-        raise RuntimeError("Render staging tenant credential derivation secret is too short.")
+        raise RuntimeError("Hosted staging tenant credential derivation secret is too short.")
     if (os.environ.get("BABYSTEPS_MIGRATOR_DATABASE_URL", "").strip()
             or os.environ.get("BABYSTEPS_ADMIN_DATABASE_URL", "").strip()
             or os.environ.get("DATABASE_URL", "").strip()):
@@ -81,23 +83,23 @@ def validate_staging_environment() -> None:
         from psycopg.conninfo import conninfo_to_dict
         settings = conninfo_to_dict(url)
     except Exception:
-        raise RuntimeError("Render staging database URL could not be parsed.") from None
+        raise RuntimeError("Hosted staging database URL could not be parsed.") from None
     host = (settings.get("host") or "").casefold()
     username = settings.get("user") or ""
     if (not host.endswith(".pooler.supabase.com") or settings.get("port") != "5432"
             or not username.startswith("bsa_runtime.")
             or settings.get("sslmode", "").casefold() not in {"require", "verify-ca", "verify-full"}):
-        raise RuntimeError("Render staging requires the restricted Supabase Session Pooler runtime role on port 5432 with TLS.")
+        raise RuntimeError("Hosted staging requires the restricted Supabase Session Pooler runtime role on port 5432 with TLS.")
     origin = urlsplit(os.environ["BABYSTEPS_PUBLIC_ORIGIN"])
     callback = urlsplit(os.environ["BABYSTEPS_OIDC_REDIRECT_URI"])
     if (origin.scheme != "https" or callback.scheme != "https" or callback.hostname != origin.hostname
             or callback.path != "/auth/callback"):
-        raise RuntimeError("Render staging requires an HTTPS origin and matching OIDC callback URL.")
+        raise RuntimeError("Hosted staging requires an HTTPS origin and matching OIDC callback URL.")
     data_root = os.environ.get("BABYSTEPS_DATA_ROOT", "")
     if not data_root.startswith("/tmp/"):
-        raise RuntimeError("Render staging local cache must be under the ephemeral /tmp filesystem.")
+        raise RuntimeError("Hosted staging local cache must be under the ephemeral /tmp filesystem.")
     if not staging_allowed_emails():
-        raise RuntimeError("Render staging requires an explicit synthetic-account email allowlist.")
+        raise RuntimeError("Hosted staging requires an explicit synthetic-account email allowlist.")
 
 
 def blocked_feature(path: str, method: str) -> str | None:

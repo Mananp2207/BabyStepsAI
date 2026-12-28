@@ -117,8 +117,8 @@ Sensitive profile and optional demographic fields use Fernet authenticated encry
 - Provider support is limited to implemented public interfaces and parsers. Workday is not universally supported.
 - External site terms, robots rules, rate limits, authentication, and CAPTCHA can prevent discovery or browser preparation.
 - AI-generated profile fields and answers require candidate review; generated text is not a verified claim.
-- The project is a local prototype, not a multi-user or production-deployment system.
 - **Live application submission is disabled.** No UI setting overrides this safeguard.
+- Hosted Vercel Hobby use is limited to eligible personal or non-commercial synthetic staging; see [VERCEL_STAGING.md](VERCEL_STAGING.md). The Hobby service is not approved for real applicant data or commercial beta use.
 
 ## Copyright and proprietary use
 

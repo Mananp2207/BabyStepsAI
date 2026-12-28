@@ -104,5 +104,6 @@ private_screenshots/
 *.bak
 .DS_Store
 .vscode/
+.vercel/
 .cache/
 node_modules/

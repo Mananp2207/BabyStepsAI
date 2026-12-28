@@ -30,7 +30,9 @@ from private_storage import delete_private_file, resolve_private_file, store_pri
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "babysteps.db"
 DOCS = ROOT / "private_documents"
-MAX_DOCUMENT_BYTES = 15 * 1024 * 1024
+# Vercel Hobby rejects the whole multipart request above 4.5 MB. Leave room
+# for form framing and metadata; normal local deployments keep the 15 MB cap.
+MAX_DOCUMENT_BYTES = 3 * 1024 * 1024 if os.environ.get("VERCEL") else 15 * 1024 * 1024
 DISCLOSURES = {"gender", "race_ethnicity", "veteran_status", "disability_status", "sexual_orientation", "pronouns"}
 DOCUMENT_TYPES = {"transcript", "cover_letter", "certificate", "portfolio", "other"}
 router = APIRouter()
@@ -221,7 +223,7 @@ async def upload_application_document(request:Request,document_type:str=Form(...
     if filename in {"",".",".."}:raise HTTPException(400,"The uploaded filename is invalid.")
     data=await file.read(MAX_DOCUMENT_BYTES+1)
     if not data:raise HTTPException(400,"The document is empty.")
-    if len(data)>MAX_DOCUMENT_BYTES:raise HTTPException(413,"Documents must be 15 MB or smaller.")
+    if len(data)>MAX_DOCUMENT_BYTES:raise HTTPException(413,f"Documents must be {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB or smaller.")
     mime=_validate_document(data,filename)
     document_id=str(uuid.uuid4());stored_name=document_id+Path(filename).suffix.casefold()
     try:store_private_file(DOCS,stored_name,data,mime,user_id=str(USER))
@@ -338,3 +340,5 @@ ONBOARDING_PAGE=ONBOARDING_PAGE.replace("</head>","""<style id="onboarding-acces
 body #bsa-sarathi-launcher{position:static!important;display:block!important;right:auto!important;bottom:auto!important;margin:18px max(24px,calc((100vw - 1240px)/2 + 24px)) 24px auto!important}.actions,.notice,.permission-list{scroll-margin-bottom:24px}.advanced-answer-link{display:inline-block;margin-top:14px;font-weight:700;color:var(--accent)}
 @media(max-width:760px){body #bsa-sarathi-launcher{margin:14px 14px 22px auto!important}.actions{padding-bottom:6px}.permission-card{padding:14px}}
 </style></head>""",1)
+if os.environ.get("VERCEL"):
+    ONBOARDING_PAGE = ONBOARDING_PAGE.replace("max 15 MB", "max 3 MB").replace("up to 5 MB", "up to 3 MB").replace("under 5 MB", "under 3 MB")
