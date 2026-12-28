@@ -16,6 +16,9 @@ terms, privacy notice, settings, account eligibility, and security requirements.
    if asked; the root `app.py` exports the existing FastAPI `app`. The included
    `vercel.json` sets a 60-second function duration and excludes tests. No
    frontend rewrite or custom build command is needed.
+   The root `requirements.txt` contains only runtime packages. Playwright is
+   kept in `requirements-local.txt` for local browser automation; hosted staging
+   blocks those browser-preparation routes.
 2. Set the production branch to `feature/phase-11-workflow`. The committed
    `git.deploymentEnabled: false` disables automatic Git deployments. For an
    explicitly approved manual deployment, use Deployments → Create Deployment

@@ -45,7 +45,7 @@ Use Python 3.11 or newer. From the repository root:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r BabyStepsAI_Backend/requirements.txt
+python -m pip install -r requirements-local.txt
 python -m playwright install chromium
 ```
 

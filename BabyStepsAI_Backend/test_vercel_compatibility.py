@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,17 @@ from unittest.mock import patch
 
 
 class VercelCompatibilityTests(unittest.TestCase):
+    def test_runtime_requirements_are_flat_and_keep_playwright_local_only(self):
+        root = Path(__file__).resolve().parents[1]
+        runtime = (root / "requirements.txt").read_text().splitlines()
+        local = (root / "requirements-local.txt").read_text().splitlines()
+        self.assertFalse(any(line.lstrip().startswith(("-r ", "--requirement")) for line in runtime))
+        names = [re.split(r"[<=>;\[]", line.strip(), maxsplit=1)[0].casefold()
+                 for line in runtime if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertFalse(any(line.strip().casefold().startswith("playwright") for line in runtime))
+        self.assertTrue(any(line.strip().casefold().startswith("playwright") for line in local))
+
     def test_root_entrypoint_exports_existing_fastapi_app(self):
         root = Path(__file__).resolve().parents[1]
         env = dict(os.environ, VERCEL="1", BABYSTEPS_AUTH_MODE="local",

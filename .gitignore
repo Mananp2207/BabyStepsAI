@@ -107,3 +107,4 @@ private_screenshots/
 .vercel/
 .cache/
 node_modules/
+.env*
