@@ -37,7 +37,7 @@ AI_RATE_MAX = 30
 _oauth = None
 _tenant_ready: set[str] = set()
 _tenant_init_lock = threading.RLock()
-MAX_REQUEST_BYTES = 20 * 1024 * 1024
+MAX_REQUEST_BYTES = (4 if os.environ.get("VERCEL") else 20) * 1024 * 1024
 
 
 class _AuthAccessLogFilter(logging.Filter):

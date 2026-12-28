@@ -3,7 +3,7 @@
 Run only from an operator environment with BABYSTEPS_ADMIN_DATABASE_URL and
 BABYSTEPS_TENANT_DB_SECRET_NEW set. The script changes role passwords only; it
 does not update tenant tables or alter role privileges. Keep the new secret in
-the deployment secret store and set Render's BABYSTEPS_TENANT_DB_SECRET to the
+the deployment secret store and set the hosted BABYSTEPS_TENANT_DB_SECRET to the
 same value during the planned cutover.
 """
 from __future__ import annotations

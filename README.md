@@ -45,7 +45,7 @@ Use Python 3.11 or newer. From the repository root:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r BabyStepsAI_Backend/requirements.txt
+python -m pip install -r requirements-local.txt
 python -m playwright install chromium
 ```
 
@@ -117,8 +117,8 @@ Sensitive profile and optional demographic fields use Fernet authenticated encry
 - Provider support is limited to implemented public interfaces and parsers. Workday is not universally supported.
 - External site terms, robots rules, rate limits, authentication, and CAPTCHA can prevent discovery or browser preparation.
 - AI-generated profile fields and answers require candidate review; generated text is not a verified claim.
-- The project is a local prototype, not a multi-user or production-deployment system.
 - **Live application submission is disabled.** No UI setting overrides this safeguard.
+- Hosted Vercel Hobby use is limited to eligible personal or non-commercial synthetic staging; see [VERCEL_STAGING.md](VERCEL_STAGING.md). The Hobby service is not approved for real applicant data or commercial beta use.
 
 ## Copyright and proprietary use
 

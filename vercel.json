@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": false
+  },
+  "functions": {
+    "app.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{BabyStepsAI_Backend/**/test_*.py,BabyStepsAI_Backend/**/tests/**,BabyStepsAI_Backend/**/__pycache__/**,BabyStepsAI_Backend/**/.pytest_cache/**}"
+    }
+  }
+}

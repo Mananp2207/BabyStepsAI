@@ -6,13 +6,14 @@ import os
 import re
 import sqlite3
 import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from tenant_context import AUTH_MODE, LEGACY_USER_ID, current_user_id
 
 
 _POOL = None
-_TENANT_POOLS: dict[str, object] = {}
+_TENANT_POOLS: OrderedDict[str, object] = OrderedDict()
 _POOL_LOCK = threading.RLock()
 _CONTROL_LOCK = threading.RLock()
 _SCHEMA_CACHE: dict[str,str] = {}
@@ -26,7 +27,10 @@ def postgres_url() -> str:
 
 
 def postgres_enabled() -> bool:
-    return bool(postgres_url())
+    configured = bool(postgres_url())
+    if os.environ.get("VERCEL") and not configured:
+        raise RuntimeError("Vercel requires BABYSTEPS_DATABASE_URL; refusing ephemeral SQLite storage.")
+    return configured
 
 
 def _pool():
@@ -42,9 +46,12 @@ def _pool():
                 if host and host not in {"localhost", "127.0.0.1", "::1"}:
                     if connection_options.get("sslmode", "prefer") not in {"require", "verify-ca", "verify-full"}:
                         raise RuntimeError("Remote PostgreSQL connections must require TLS.")
+                serverless = bool(os.environ.get("VERCEL"))
+                requested = int(os.environ.get("BABYSTEPS_DB_POOL_SIZE", "2" if serverless else "8"))
+                maximum = min(max(1, requested), 2) if serverless else max(4, requested)
                 _POOL = ConnectionPool(
-                    conninfo=postgres_url(), min_size=1,
-                    max_size=max(4, int(os.environ.get("BABYSTEPS_DB_POOL_SIZE", "8"))),
+                    conninfo=postgres_url(), min_size=0 if serverless else 1,
+                    max_size=maximum,
                     timeout=float(os.environ.get("BABYSTEPS_DB_POOL_TIMEOUT", "10")),
                     open=False,
                 )
@@ -81,6 +88,18 @@ def _tenant_pool(user_id: str):
                               max_idle=60, open=False)
         pool.open(wait=True)
         _TENANT_POOLS[schema] = pool
+        if os.environ.get("VERCEL"):
+            _TENANT_POOLS.move_to_end(schema)
+            while len(_TENANT_POOLS) > 8:
+                idle_schema = next((key for key, candidate in _TENANT_POOLS.items()
+                    if key != schema and candidate.get_stats().get("pool_available", 0)
+                    >= candidate.get_stats().get("pool_size", 0)), None)
+                if idle_schema is None:
+                    _TENANT_POOLS.pop(schema, None)
+                    pool.close()
+                    raise RuntimeError("The serverless tenant connection limit is busy; retry the request.")
+                expired = _TENANT_POOLS.pop(idle_schema)
+                expired.close()
         return pool
 
 
@@ -355,6 +374,7 @@ class PostgresConnection:
 
 
 def connect_database(path: str | os.PathLike, *, timeout=30, factory=None, global_schema=False):
+    postgres_enabled()  # Fail closed on Vercel before considering SQLite.
     url=postgres_url()
     if url:
         return PostgresConnection(None if global_schema else current_user_id(),global_schema=global_schema)
