@@ -27,7 +27,7 @@ terms, privacy notice, settings, account eligibility, and security requirements.
    credentials. Deploy manually only after the operator has completed the
    checklist below.
 3. Use the Vercel assigned production HTTPS hostname. Set the exact callback
-   `https://<production-host>/auth/callback` as the Google OAuth Web client
+   `https://babystepsai-staging.vercel.app/auth/callback` as the Google OAuth Web client
    Authorized redirect URI. Set the issuer to `https://accounts.google.com`.
 4. Configure the environment variables below for **Production only**. Generate
    a fresh, stable `BABYSTEPS_SESSION_SECRET`. Use only rotated and verified
@@ -49,8 +49,8 @@ secret manager and must not be put in Git, build settings, or logs.
 | `BABYSTEPS_OIDC_ISSUER` | `https://accounts.google.com` |
 | `BABYSTEPS_OIDC_CLIENT_ID` | Rotated Google OAuth Web client ID |
 | `BABYSTEPS_OIDC_CLIENT_SECRET` | Rotated Google OAuth Web client secret |
-| `BABYSTEPS_OIDC_REDIRECT_URI` | `https://<production-host>/auth/callback` |
-| `BABYSTEPS_PUBLIC_ORIGIN` | `https://<production-host>` |
+| `BABYSTEPS_OIDC_REDIRECT_URI` | `https://babystepsai-staging.vercel.app/auth/callback` |
+| `BABYSTEPS_PUBLIC_ORIGIN` | `https://babystepsai-staging.vercel.app` |
 | `BABYSTEPS_COOKIE_SECURE` | `true` |
 | `BABYSTEPS_SESSION_SECRET` | New random secret, at least 32 characters, stable across invocations |
 | `BABYSTEPS_STAGING_ALLOWED_EMAILS` | Comma-separated synthetic, Google-verified tester addresses only |
@@ -62,6 +62,7 @@ secret manager and must not be put in Git, build settings, or logs.
 | `SUPABASE_URL` | HTTPS URL for the same Supabase project |
 | `SUPABASE_SECRET_KEY` | Rotated server-side `sb_secret_` key |
 | `SUPABASE_PRIVATE_BUCKET` | `babystepsai-private` |
+| `GROQ_API_KEY` | Groq API key for consented Sarathi requests |
 | `BABYSTEPS_DATA_ROOT` | `/tmp/babystepsai-private` (disposable cache only) |
 
 Do not set `DATABASE_URL`, `BABYSTEPS_ADMIN_DATABASE_URL`,
