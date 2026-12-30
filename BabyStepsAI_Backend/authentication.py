@@ -28,6 +28,7 @@ from deployment_safety import blocked_feature, email_allowed_for_login, staging_
 ROOT = Path(__file__).resolve().parent
 AUTH_DB = Path(os.environ.get("BABYSTEPS_AUTH_DB", str(ROOT / "private_auth" / "babysteps_auth.sqlite3"))).expanduser()
 router = APIRouter()
+_AUTH_LOGGER = logging.getLogger(__name__)
 SESSION_COOKIE = "bsa_session"
 SESSION_SECONDS = 12 * 60 * 60
 AUTH_RATE_WINDOW = 60
@@ -38,6 +39,18 @@ _oauth = None
 _tenant_ready: set[str] = set()
 _tenant_init_lock = threading.RLock()
 MAX_REQUEST_BYTES = (4 if os.environ.get("VERCEL") else 20) * 1024 * 1024
+_SAFE_OIDC_PROVIDER_ERRORS = frozenset({
+    "access_denied", "invalid_client", "invalid_grant", "invalid_request",
+    "invalid_scope", "server_error", "temporarily_unavailable", "unauthorized_client",
+})
+
+
+def _safe_oidc_provider_code(error: Exception) -> str:
+    """Return only a standard OAuth error code, never the provider description."""
+    value = getattr(error, "error", None)
+    if isinstance(value, str) and value in _SAFE_OIDC_PROVIDER_ERRORS:
+        return value
+    return "other" if value else "none"
 
 
 class _AuthAccessLogFilter(logging.Filter):
@@ -494,18 +507,29 @@ async def recover_account():
 async def oidc_callback(request: Request):
     if AUTH_MODE != "oidc":
         raise HTTPException(404, "Not found.")
+    stage = "rate_limit"
+    flow_cookie_present = "bsa_oidc_flow" in request.cookies
+    flow_session_present = bool(getattr(request, "session", None))
+    state_present = "state" in request.query_params
+    code_present = "code" in request.query_params
     try:
         _rate_limit("auth-callback:" + _client_ip(request), AUTH_RATE_MAX * 2)
+        stage = "access_token_exchange_and_id_token_validation"
         token = await _client().authorize_access_token(request)
+        stage = "verified_identity_claims"
         claims = token.get("userinfo") or {}
         issuer = str(claims.get("iss") or oidc_config()["issuer"]).rstrip("/")
         subject = str(claims.get("sub") or "")
         email = str(claims.get("email") or "").strip().casefold()
         verified = claims.get("email_verified") is True
         if not subject or len(subject) > 255 or not email or len(email) > 320 or not verified:
+            _AUTH_LOGGER.warning("oidc_callback_rejected stage=verified_identity_claims reason=missing_or_unverified")
             raise HTTPException(403, "The identity provider must return a verified email address.")
+        stage = "staging_allowlist"
         if not email_allowed_for_login(email):
+            _AUTH_LOGGER.warning("oidc_callback_rejected stage=staging_allowlist reason=not_allowlisted")
             raise HTTPException(403, "This supervised staging environment is limited to operator-approved synthetic accounts.")
+        stage = "account_record"
         with _connect() as db:
             _set_db_context(db, oidc_issuer=issuer, oidc_subject=subject)
             row = db.execute("SELECT user_id FROM auth_users WHERE issuer=? AND subject=? AND active=1", (issuer, subject)).fetchone()
@@ -518,15 +542,26 @@ async def oidc_callback(request: Request):
                 _set_db_context(db, user_id=user_id)
                 db.execute("INSERT INTO auth_users(user_id,issuer,subject,email,email_verified,created_at,last_login_at) VALUES(?,?,?,?,1,?,?)",
                            (user_id, issuer, subject, email, _utc(), _utc()))
+        stage = "durable_session_creation"
         raw, expires_at = _issue_session(user_id)
+        stage = "session_cookie_response"
         request.session.clear()
         response = RedirectResponse("/", status_code=303)
         _set_cookie(response, raw, expires_at)
         return response
-    except HTTPException:
+    except HTTPException as error:
+        if error.status_code == 429:
+            _AUTH_LOGGER.warning("oidc_callback_rejected stage=%s status=429", stage)
         raise
     except Exception as error:
-        # Provider responses and tokens must not appear in logs or error output.
+        # Log only bounded stage/type/code metadata. Never log provider text,
+        # request URLs, query values, authorization codes, tokens, or cookies.
+        _AUTH_LOGGER.warning(
+            "oidc_callback_failure stage=%s exception_type=%s provider_code=%s "
+            "flow_cookie_present=%s flow_session_present=%s state_present=%s code_present=%s",
+            stage, type(error).__name__, _safe_oidc_provider_code(error),
+            flow_cookie_present, flow_session_present, state_present, code_present,
+        )
         raise HTTPException(401, "Identity verification failed. Start sign-in again.") from None
 
 

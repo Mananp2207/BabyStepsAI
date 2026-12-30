@@ -157,6 +157,51 @@ class AuthenticationIsolationTests(unittest.TestCase):
         self.assertIn("samesite=lax", cookie.casefold())
         self.assertIn("bsa_session", cookie)
 
+    def test_oidc_callback_logs_safe_stage_without_exception_payload(self):
+        class ProviderFailure(Exception):
+            error = "invalid_client"
+            def __str__(self):
+                return "client_secret=private-secret authorization_code=private-code access_token=private-token"
+
+        class CallbackProvider:
+            async def authorize_access_token(self, request):
+                raise ProviderFailure()
+
+        with patch.object(auth, "_client", return_value=CallbackProvider()):
+            with self.assertLogs("authentication", level="WARNING") as captured:
+                response = self.client_a.get(
+                    "/auth/callback?code=private-code-marker&state=private-state-marker"
+                )
+        self.assertEqual(response.status_code, 401)
+        message = "\n".join(captured.output)
+        self.assertIn("stage=access_token_exchange_and_id_token_validation", message)
+        self.assertIn("exception_type=ProviderFailure", message)
+        self.assertIn("provider_code=invalid_client", message)
+        self.assertIn("state_present=True", message)
+        self.assertIn("code_present=True", message)
+        for forbidden in ("private-secret", "private-token", "private-code", "private-state"):
+            self.assertNotIn(forbidden, message)
+
+    def test_oidc_flow_cookie_is_secure_and_callback_scoped(self):
+        app = FastAPI()
+        with patch.dict(os.environ, {
+            "BABYSTEPS_OIDC_ISSUER": "https://accounts.google.com",
+            "BABYSTEPS_OIDC_CLIENT_ID": "synthetic-google-client.apps.googleusercontent.com",
+            "BABYSTEPS_OIDC_CLIENT_SECRET": "synthetic-only-secret",
+            "BABYSTEPS_OIDC_REDIRECT_URI": "https://beta.example.test/auth/callback",
+            "BABYSTEPS_PUBLIC_ORIGIN": "https://beta.example.test",
+            "BABYSTEPS_SESSION_SECRET": "x" * 48,
+            "BABYSTEPS_COOKIE_SECURE": "true",
+        }), patch.object(auth, "AUTH_MODE", "oidc"), patch.object(app, "add_middleware") as add_middleware:
+            auth.add_oidc_flow_middleware(app)
+        self.assertTrue(add_middleware.called)
+        options = add_middleware.call_args.kwargs
+        self.assertEqual(options["session_cookie"], "bsa_oidc_flow")
+        self.assertEqual(options["max_age"], 600)
+        self.assertEqual(options["same_site"], "lax")
+        self.assertTrue(options["https_only"])
+        self.assertEqual(options["path"], "/auth/callback")
+
     def test_staging_server_gate_precedes_tenant_initialization_and_limits_google_accounts(self):
         with patch.dict(os.environ, {"BABYSTEPS_DEPLOYMENT_MODE": "staging",
                                      "BABYSTEPS_STAGING_ALLOWED_EMAILS": "synthetic-a@example.test"}):
